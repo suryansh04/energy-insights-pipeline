@@ -28,6 +28,7 @@ def run_sql_file(engine: Engine, path: Path) -> None:
     with engine.begin() as conn:
         # Raw psycopg execute with no params: '%' in SQL/comments is not treated as a placeholder.
         with conn.connection.driver_connection.cursor() as cur:
+            cur.execute("SET LOCAL statement_timeout = 0")  # summary rebuilds scan 2M rows
             cur.execute(sql)
 
 

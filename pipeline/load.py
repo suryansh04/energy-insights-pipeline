@@ -58,14 +58,31 @@ def merge_via_staging(conn: Connection, table: str, df: pl.DataFrame, conflict: 
     return result.rowcount
 
 
+def outside_loaded_range(conn: Connection, df: pl.DataFrame) -> pl.DataFrame:
+    """Readings are an append-only time series: only rows before the earliest or after the latest
+    loaded timestamp can be new. Filtering client-side means a daily re-run sends ~0 rows over
+    the network; ON CONFLICT still guards against duplicates."""
+    lo, hi = conn.exec_driver_sql("SELECT min(ts), max(ts) FROM readings").one()
+    if lo is None:
+        return df
+    return df.filter((pl.col("ts") < lo) | (pl.col("ts") > hi))
+
+
 def load(engine: Engine, qr: QualityResult, run_id: int, full_refresh: bool = False) -> LoadResult:
     """Load accepted rows into readings and rejected rows into rejected_readings atomically."""
     readings = qr.accepted.with_columns(pl.lit(run_id).alias("run_id")).select(READING_TABLE_COLS)
     rejected = qr.rejected.with_columns(pl.lit(run_id).alias("run_id")).select(REJECTED_TABLE_COLS)
     with engine.begin() as conn:
+        # Hosted Postgres (e.g. Supabase) sets a statement timeout; a 2M-row COPY needs longer.
+        conn.exec_driver_sql("SET LOCAL statement_timeout = 0")
         if full_refresh:
             conn.exec_driver_sql("TRUNCATE readings, rejected_readings")
-        n_read = merge_via_staging(conn, "readings", readings, "(ts)")
+        empty = conn.exec_driver_sql("SELECT NOT EXISTS (SELECT 1 FROM readings)").scalar()
+        if empty:
+            copy_frame(conn, "readings", readings)  # fast path: no staging needed for an empty table
+            n_read = readings.height
+        else:
+            n_read = merge_via_staging(conn, "readings", outside_loaded_range(conn, readings), "(ts)")
         n_rej = merge_via_staging(conn, "rejected_readings", rejected, "(ts, reason)")
     return LoadResult(n_read, n_rej)
 
