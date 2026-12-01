@@ -1,0 +1,9 @@
+[project]
+name = "energy-insights"
+version = "0.1.0"
+description = "End-to-end ETL, data quality and analytics pipeline for 2M household energy readings"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"

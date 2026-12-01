@@ -1,0 +1,11 @@
+polars>=1.9
+pandas>=2.2
+pyarrow>=17
+pandera[polars]>=0.21
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+python-dotenv>=1.0
+requests>=2.32
+streamlit>=1.39
+plotly>=5.24
+pytest>=8.3
