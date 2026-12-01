@@ -26,7 +26,9 @@ def run_sql_file(engine: Engine, path: Path) -> None:
     """Execute a .sql file (may contain several statements) in one transaction."""
     sql = path.read_text(encoding="utf-8")
     with engine.begin() as conn:
-        conn.exec_driver_sql(sql)
+        # Raw psycopg execute with no params: '%' in SQL/comments is not treated as a placeholder.
+        with conn.connection.driver_connection.cursor() as cur:
+            cur.execute(sql)
 
 
 def apply_schema(engine: Engine) -> None:
