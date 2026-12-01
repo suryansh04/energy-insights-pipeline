@@ -1,6 +1,6 @@
 # Data Quality Report
 
-Generated: 2026-12-01 13:34:15 · Pipeline run #2
+Generated: 2026-12-01 13:51:06 · Pipeline run #6
 
 **Overall: ✅ PASSED** · Quality score **99.998%** (rows that passed every hard rule)
 

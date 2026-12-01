@@ -8,7 +8,7 @@ WITH monthly AS (
     SELECT
         date_trunc('month', ts)::date     AS month_start,
         SUM(global_active_power) / 60.0   AS kwh,
-        COUNT(DISTINCT ts::date)          AS days_recorded
+        CEIL(COUNT(*) / 1440.0)::int      AS days_recorded  -- 1440 minutes per day; avoids a 2M-row DISTINCT sort
     FROM readings
     GROUP BY 1
 ),

@@ -3,6 +3,7 @@
 Usage:
     python -m pipeline.run                # incremental, idempotent load
     python -m pipeline.run --full-refresh # truncate and reload inside one transaction
+    python -m pipeline.run --refresh-analytics  # rebuild views/summaries even if no new rows
 """
 from __future__ import annotations
 
@@ -15,7 +16,7 @@ from pathlib import Path
 from sqlalchemy import Engine
 
 from pipeline.config import get_settings
-from pipeline.db import SQL_DIR, apply_schema, get_engine, run_sql_file
+from pipeline.db import SQL_DIR, apply_schema, get_engine, run_sql_file, scalar
 from pipeline.extract import read_raw
 from pipeline.load import finish_run, load, save_checks, start_run
 from pipeline.quality import render_report, run_checks
@@ -34,7 +35,7 @@ def refresh_analytics(engine: Engine) -> None:
 
 
 def run_pipeline(raw_path: Path, engine: Engine, report_path: Path,
-                 max_reject_pct: float, full_refresh: bool = False) -> bool:
+                 max_reject_pct: float, full_refresh: bool = False, force_refresh: bool = False) -> bool:
     """Execute every stage, log the run in pipeline_runs and return True on success."""
     apply_schema(engine)
     run_id = start_run(engine)
@@ -65,7 +66,14 @@ def run_pipeline(raw_path: Path, engine: Engine, report_path: Path,
         log.info("load: %s readings, %s rejected rows inserted (%.1fs)", f"{lr.readings_inserted:,}",
                  f"{lr.rejected_inserted:,}", time.perf_counter() - t1)
 
-        refresh_analytics(engine)
+        changed = lr.readings_inserted + lr.rejected_inserted > 0
+        missing = scalar(engine, "SELECT to_regclass('summary_daily') IS NULL")
+        if changed or missing or full_refresh or force_refresh:
+            t2 = time.perf_counter()
+            refresh_analytics(engine)
+            log.info("views and summary tables refreshed (%.1fs)", time.perf_counter() - t2)
+        else:
+            log.info("no new rows: views and summary tables already up to date")
         finish_run(engine, run_id, "success", rows_read=stats.raw_rows, rows_loaded=lr.readings_inserted,
                    rows_rejected=qr.rejected.height, quality_score=qr.score,
                    message="full refresh" if full_refresh else "incremental", report_md=report)
@@ -80,6 +88,8 @@ def run_pipeline(raw_path: Path, engine: Engine, report_path: Path,
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--full-refresh", action="store_true", help="truncate tables and reload")
+    parser.add_argument("--refresh-analytics", action="store_true",
+                        help="rebuild views and summary tables even when no new rows were loaded")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
@@ -88,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
         log.error("raw file missing: %s (run python scripts/download_data.py)", s.raw_data_path)
         return 2
     ok = run_pipeline(s.raw_data_path, get_engine(s.database_url), s.report_path,
-                      s.max_reject_pct, args.full_refresh)
+                      s.max_reject_pct, args.full_refresh, args.refresh_analytics)
     return 0 if ok else 1
 
 
