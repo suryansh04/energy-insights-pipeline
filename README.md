@@ -2,7 +2,7 @@
 
 An automated pipeline that cleans and quality-checks **2.07 million minute-level household energy readings**, analyses them in SQL and shows the results on a live dashboard. It re-runs every day.
 
-**Live dashboard:** _link added after deployment_ · **Data:** [UCI Individual Household Electric Power Consumption](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption) (Dec 2006 – Nov 2010, one house near Paris)
+**Live dashboard:** [energy-insights-pipeline.streamlit.app](https://energy-insights-pipeline-4eprhikrnxr843bvaglnfv.streamlit.app/) · **Data:** [UCI Individual Household Electric Power Consumption](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption) (Dec 2006 – Nov 2010, one house near Paris)
 
 ![Dashboard screenshot](docs/dashboard.png)
 
